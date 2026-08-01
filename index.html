@@ -1,0 +1,361 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width,initial-scale=1.0">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; style-src 'self' 'unsafe-inline' https://fonts.googleapis.com; font-src https://fonts.gstatic.com; img-src 'self' data:; script-src 'self' 'unsafe-inline'; connect-src 'self' http://127.0.0.1:8765">
+<link rel="manifest" href="/manifest.json">
+<meta name="theme-color" content="#22d3ee">
+<title>Night Owl Download Manager</title>
+<style>
+:root{--bg:#0a0e14;--card:#11161e;--border:#1e293b;--text:#e2e8f0;--dim:#8b9db5;--cyan:#22d3ee;--green:#34d399;--gold:#fbbf24;--rose:#fb7185}
+*{box-sizing:border-box;margin:0;padding:0}
+body{background:var(--bg);color:var(--text);font-family:system-ui,sans-serif;padding:2em;max-width:800px;margin:0 auto;line-height:1.6}
+h1{font-size:1.5rem;margin-bottom:.2em;color:var(--cyan)}
+h1 span{color:var(--dim);font-size:.8rem;font-weight:400}
+.subtitle{color:var(--dim);font-size:.85rem;margin-bottom:1.5em}
+.section{background:var(--card);border:1px solid var(--border);border-radius:12px;padding:1.2em 1.4em;margin-bottom:1em}
+.section h2{font-size:1rem;color:var(--cyan);margin-bottom:.8em}
+label{display:block;font-size:.85rem;color:var(--dim);margin-bottom:.3em}
+textarea,input[type=text],select{width:100%;background:#0a0e14;border:1px solid var(--border);border-radius:8px;color:var(--text);padding:10px 12px;font-size:.9rem;font-family:monospace;resize:vertical}
+textarea:focus,input:focus,select:focus{outline:none;border-color:var(--cyan)}
+.row{display:flex;gap:1em;flex-wrap:wrap;align-items:center;margin:.5em 0}
+.col{flex:1;min-width:150px}
+.checkbox{display:flex;align-items:center;gap:.5em;font-size:.85rem;color:var(--text);cursor:pointer}
+.checkbox input{width:16px;height:16px;accent-color:var(--cyan)}
+select{font-family:system-ui;cursor:pointer;min-width:120px}
+.btn{background:var(--cyan);color:#0a0e14;border:none;border-radius:8px;padding:10px 20px;font-size:.9rem;font-weight:600;cursor:pointer;transition:.15s;min-width:100px}
+.btn:hover{filter:brightness(1.15)}
+.btn.secondary{background:var(--border);color:var(--text)}
+.btn.warn{background:var(--gold);color:#0a0e14}
+.status{margin-top:1em;padding:10px;border-radius:8px;font-size:.85rem;display:none}
+.status.ok{display:block;background:rgba(52,211,153,.1);border:1px solid rgba(52,211,153,.3);color:var(--green)}
+.status.err{display:block;background:rgba(251,113,133,.1);border:1px solid rgba(251,113,133,.3);color:var(--rose)}
+.queue-item{display:flex;justify-content:space-between;align-items:center;padding:8px 0;border-bottom:1px solid var(--border);font-size:.85rem}
+.queue-item .info{flex:1}
+.queue-item .tags{color:var(--dim);font-size:.75rem}
+.queue-item .remove{color:var(--rose);cursor:pointer;font-weight:700;margin-left:1em;padding:4px 8px}
+.queue-item .remove:hover{opacity:.7}
+.hint{font-size:.78rem;color:var(--dim);margin-top:.3em}
+.tabs{display:flex;gap:0;margin-bottom:1em}
+.tab{padding:8px 18px;background:var(--card);border:1px solid var(--border);border-bottom:none;border-radius:8px 8px 0 0;color:var(--dim);cursor:pointer;font-size:.85rem;transition:.15s}
+.tab.active{color:var(--cyan);border-color:var(--cyan);background:#0a0e14}
+.tab-content{display:none}
+.tab-content.active{display:block}
+</style></head>
+<body>
+<h1>Night Owl <span>00:00 — 05:00</span></h1>
+<p class="subtitle">Downloads run automatically during your free Night Owl data window.</p>
+
+<div class="tabs">
+  <div class="tab active" onclick="switchTab('queue')">Download Queue</div>
+  <div class="tab" onclick="switchTab('channels')">Channel Watch</div>
+</div>
+
+<!-- QUEUE TAB -->
+<div class="tab-content active" id="tab-queue">
+<div class="section">
+  <h2>Add URLs</h2>
+  <label>Paste YouTube URLs — channels, playlists, or individual videos (one per line)</label>
+  <textarea id="urlInput" rows="3" placeholder="https://www.youtube.com/@channelname&#10;https://www.youtube.com/playlist?list=PL...&#10;https://www.youtube.com/watch?v=..."></textarea>
+  <div class="row" style="margin-top:.5em">
+    <div class="col"><label>Video quality</label><select id="vidQuality"><option value="">Best</option><option>1080p</option><option>720p</option><option>480p</option><option>360p</option></select></div>
+    <div class="col"><label>Audio quality</label><select id="audQuality"><option value="">Best</option><option>320k</option><option>256k</option><option>192k</option><option>128k</option></select></div>
+  </div>
+  <div class="row">
+    <label class="checkbox"><input type="checkbox" id="audioOnly"> Audio only</label>
+    <select id="audioFormat" style="width:auto;padding:4px 8px;font-size:.8rem;background:#0a0e14;border:1px solid var(--border);color:var(--text);border-radius:6px"><option value="mp3">MP3</option><option value="wav">WAV</option></select>
+    <label class="checkbox"><input type="checkbox" id="noShorts"> Skip shorts</label>
+    <label class="checkbox"><input type="checkbox" id="noLive"> Skip livestreams</label>
+  </div>
+  <label>Title keywords (comma-separated — leave empty for all)</label>
+  <input type="text" id="keywords" placeholder="e.g. interview, live, acoustic, tutorial">
+  <button class="btn" onclick="addToQueue()" style="margin-top:.8em">Add to Queue</button>
+</div>
+
+<div class="section">
+  <h2>Queue <span id="queueCount" style="color:var(--dim);font-size:.8rem"></span></h2>
+  <div id="queueList"><p style="color:var(--dim);font-size:.85rem">Queue is empty.</p></div>
+  <div style="margin-top:1em;display:flex;gap:.5em">
+    <button class="btn" onclick="saveQueue()">Save & Download Config</button>
+    <button class="btn secondary" onclick="clearQueue()">Clear All</button>
+  </div>
+</div>
+</div>
+
+<!-- CHANNEL WATCH TAB -->
+<div class="tab-content" id="tab-channels">
+<div class="section">
+  <h2>Watch Channels</h2>
+  <label>YouTube channel URL</label>
+  <input type="text" id="channelUrl" placeholder="https://www.youtube.com/@channelname">
+  <div class="row" style="margin-top:.5em">
+    <div class="col"><label>Video quality</label><select id="chVidQuality"><option value="">Best</option><option>1080p</option><option>720p</option><option>480p</option><option>360p</option></select></div>
+    <div class="col"><label>Audio quality</label><select id="chAudQuality"><option value="">Best</option><option>320k</option><option>256k</option><option>192k</option><option>128k</option></select></div>
+  </div>
+  <div class="row">
+    <label class="checkbox"><input type="checkbox" id="chAudioOnly"> Audio only</label>
+    <select id="chAudioFormat" style="width:auto;padding:4px 8px;font-size:.8rem;background:#0a0e14;border:1px solid var(--border);color:var(--text);border-radius:6px"><option value="mp3">MP3</option><option value="wav">WAV</option></select>
+    <label class="checkbox"><input type="checkbox" id="chNoShorts"> Skip shorts</label>
+  </div>
+  <button class="btn" onclick="addChannel()" style="margin-top:.8em">Add Channel</button>
+</div>
+
+<div class="section">
+  <h2>Watched Channels</h2>
+  <div id="channelList"><p style="color:var(--dim);font-size:.85rem">No channels watched.</p></div>
+  <div style="margin-top:1em;display:flex;gap:.5em">
+    <button class="btn" onclick="saveChannels()">Save Channels</button>
+    <button class="btn secondary" onclick="clearChannels()">Clear</button>
+  </div>
+  <p class="hint">New uploads are checked hourly and appear in the Inbox for your approval.</p>
+</div>
+
+<div class="section">
+  <h2>Inbox — New Uploads</h2>
+  <div id="inboxList"><p style="color:var(--dim);font-size:.85rem">No new uploads. Add channels to the Watch tab.</p></div>
+  <div style="margin-top:1em;display:flex;gap:.5em">
+    <button class="btn" onclick="downloadSelected()">Download Selected</button>
+    <button class="btn secondary" onclick="dismissSelected()">Dismiss</button>
+  </div>
+  <p class="hint">Check the boxes for videos you want to download tonight.</p>
+</div>
+</div>
+
+<div class="section">
+  <h2>Data Usage</h2>
+  <div class="row">
+    <div class="col"><label>Monthly cap (MB)</label><input type="number" id="dataCap" value="200000" style="width:100%"></div>
+    <div class="col"><label>Billing start date</label><input type="date" id="billingStart"></div>
+  </div>
+  <div class="row" style="margin-top:.8em">
+    <button class="btn" onclick="saveDataSettings()">Save Settings</button>
+    <span id="usageDisplay" style="color:var(--dim);font-size:.85rem;margin-left:1em">Loading...</span>
+  </div>
+  <p class="hint">Usage is tracked automatically from downloads.</p>
+</div>
+  <p style="font-size:.85rem;color:var(--dim)">Queue downloads run daily 00:00–05:00.<br>Files: <code>Documents\night-downloads\music\</code> and <code>...\videos\</code></p>
+  <div class="status" id="status"></div>
+</div>
+
+<script>
+var QUEUE_KEY = 'nightowl-queue';
+var CHAN_KEY = 'nightowl-channels';
+
+function load(key) { try { return JSON.parse(localStorage.getItem(key)) || []; } catch(e) { return []; } }
+function save(key, data) { localStorage.setItem(key, JSON.stringify(data)); }
+
+// ── Tabs ──
+function switchTab(name) {
+  document.querySelectorAll('.tab').forEach(function(t) { t.classList.toggle('active', false); });
+  document.querySelectorAll('.tab-content').forEach(function(c) { c.classList.toggle('active', false); });
+  document.getElementById('tab-' + name).classList.add('active');
+  event.target.classList.add('active');
+}
+
+// ── Queue ──
+function addToQueue() {
+  var url = document.getElementById('urlInput').value.trim();
+  if (!url) return;
+  var urls = url.split('\n').filter(function(u) { return u.trim() && !u.trim().startsWith('#'); });
+  var queue = load(QUEUE_KEY);
+  urls.forEach(function(u) {
+    queue.push({
+      url: u.trim(),
+      audioOnly: document.getElementById('audioOnly').checked,
+      audioFormat: document.getElementById('audioFormat').value,
+      vidQuality: document.getElementById('vidQuality').value,
+      audQuality: document.getElementById('audQuality').value,
+      noShorts: document.getElementById('noShorts').checked,
+      noLive: document.getElementById('noLive').checked,
+      keywords: document.getElementById('keywords').value.trim(),
+    });
+  });
+  save(QUEUE_KEY, queue);
+  renderQueue();
+  document.getElementById('urlInput').value = '';
+  document.getElementById('keywords').value = '';
+  showStatus('Added ' + urls.length + ' URL(s).', 'ok');
+}
+
+function removeQueueItem(i) { var q = load(QUEUE_KEY); q.splice(i,1); save(QUEUE_KEY, q); renderQueue(); }
+function clearQueue() { save(QUEUE_KEY, []); renderQueue(); showStatus('Queue cleared.', 'ok'); }
+
+function renderQueue() {
+  var queue = load(QUEUE_KEY);
+  document.getElementById('queueCount').textContent = '(' + queue.length + ' items)';
+  var el = document.getElementById('queueList');
+  if (!queue.length) { el.innerHTML = '<p style="color:var(--dim);font-size:.85rem">Queue is empty.</p>'; return; }
+  var h = '';
+  queue.forEach(function(item, i) {
+    var t = [];
+    if (item.audioOnly) t.push('MP3');
+    if (item.vidQuality) t.push('V:' + item.vidQuality);
+    if (item.audQuality) t.push('A:' + item.audQuality);
+    if (item.noShorts) t.push('No shorts');
+    if (item.keywords) t.push('KW: ' + item.keywords);
+    var short = item.url.replace(/https?:\/\/(www\.)?/, '').substring(0,55) + (item.url.length > 60 ? '...' : '');
+    h += '<div class="queue-item"><div class="info"><strong>' + short + '</strong><div class="tags">' + t.join(' · ') + '</div></div><span class="remove" onclick="removeQueueItem(' + i + ')">✕</span></div>';
+  });
+  el.innerHTML = h;
+}
+
+function saveQueue() {
+  var queue = load(QUEUE_KEY);
+  if (!queue.length) { showStatus('Queue is empty.', 'err'); return; }
+  var config = queue.map(function(item) {
+    var e = { url: item.url };
+    if (item.audioOnly) {
+      e.format = 'audio';
+      if (item.audioFormat) e.audioFormat = item.audioFormat;
+      if (item.audQuality) e.audioQuality = item.audQuality;
+    } else {
+      if (item.vidQuality) e.videoQuality = item.vidQuality;
+      if (item.audQuality) e.audioQuality = item.audQuality;
+    }
+    if (item.noShorts) e.noShorts = true;
+    if (item.noLive) e.noLive = true;
+    if (item.keywords) e.keywords = item.keywords.split(',').map(function(k) { return k.trim(); }).filter(Boolean);
+    return e;
+  });
+  save('nightowl-config', config);
+  var blob = new Blob([JSON.stringify(config, null, 2)], {type: 'application/json'});
+  var a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'nightowl-config.json';
+  a.click();
+  showStatus('Saved! Place nightowl-config.json in Documents\\night-downloads\\', 'ok');
+}
+
+// ── Channels ──
+function addChannel() {
+  var url = document.getElementById('channelUrl').value.trim();
+  if (!url) return;
+  var channels = load(CHAN_KEY);
+  channels.push({
+    url: url,
+    audioOnly: document.getElementById('chAudioOnly').checked,
+    audioFormat: document.getElementById('chAudioFormat').value,
+    vidQuality: document.getElementById('chVidQuality').value,
+    audQuality: document.getElementById('chAudQuality').value,
+    noShorts: document.getElementById('chNoShorts').checked,
+  });
+  save(CHAN_KEY, channels);
+  renderChannels();
+  document.getElementById('channelUrl').value = '';
+  showStatus('Channel added. New uploads will be downloaded.', 'ok');
+}
+
+function removeChannel(i) { var c = load(CHAN_KEY); c.splice(i,1); save(CHAN_KEY, c); renderChannels(); }
+function clearChannels() { save(CHAN_KEY, []); renderChannels(); }
+
+function renderChannels() {
+  var channels = load(CHAN_KEY);
+  var el = document.getElementById('channelList');
+  if (!channels.length) { el.innerHTML = '<p style="color:var(--dim);font-size:.85rem">No channels watched.</p>'; return; }
+  var h = '';
+  channels.forEach(function(item, i) {
+    var t = [];
+    if (item.audioOnly) t.push('MP3');
+    if (item.vidQuality) t.push('V:' + item.vidQuality);
+    if (item.audQuality) t.push('A:' + item.audQuality);
+    if (item.noShorts) t.push('No shorts');
+    var short = item.url.replace(/https?:\/\/(www\.)?/, '').substring(0,50);
+    h += '<div class="queue-item"><div class="info"><strong>' + short + '</strong><div class="tags">' + t.join(' · ') + '</div></div><span class="remove" onclick="removeChannel(' + i + ')">✕</span></div>';
+  });
+  el.innerHTML = h;
+}
+
+function saveChannels() {
+  var channels = load(CHAN_KEY);
+  if (!channels.length) { showStatus('No channels to save.', 'err'); return; }
+  save('nightowl-channels-config', channels);
+  var blob = new Blob([JSON.stringify(channels, null, 2)], {type: 'application/json'});
+  var a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = 'nightowl-channels.json';
+  a.click();
+  showStatus('Saved! Place nightowl-channels.json in Documents\\night-downloads\\', 'ok');
+}
+
+function showStatus(msg, type) {
+  var el = document.getElementById('status');
+  el.textContent = msg; el.className = 'status ' + type;
+  setTimeout(function() { el.className = 'status'; }, 4000);
+}
+
+// ── Inbox ──
+var INBOX_KEY = 'nightowl-inbox';
+function loadInbox() {
+  var inbox = load(INBOX_KEY);
+  var el = document.getElementById('inboxList');
+  if (!inbox.length) { el.innerHTML = '<p style="color:var(--dim);font-size:.85rem">No new uploads. Add channels to the Watch tab.</p>'; return; }
+  var h = '';
+  inbox.forEach(function(item, i) {
+    h += '<div class="queue-item"><label class="checkbox" style="flex:1"><input type="checkbox" class="inbox-check" data-idx="' + i + '"> ' + item.title + ' <span class="tags">(' + item.channel + ' &middot; ' + item.duration + ')</span></label></div>';
+  });
+  el.innerHTML = h;
+}
+
+function downloadSelected() {
+  var inbox = load(INBOX_KEY);
+  var checks = document.querySelectorAll('.inbox-check:checked');
+  if (!checks.length) { showStatus('No videos selected.', 'err'); return; }
+  var queue = load(QUEUE_KEY);
+  var selected = [];
+  checks.forEach(function(cb) {
+    var idx = parseInt(cb.dataset.idx);
+    var item = inbox[idx];
+    queue.push({ url: item.url, audioOnly: item.quality.audioOnly, vidQuality: item.quality.vidQuality, audQuality: item.quality.audQuality, noShorts: false, noLive: false, keywords: '' });
+    selected.push(idx);
+  });
+  selected.sort(function(a,b) { return b-a; });
+  selected.forEach(function(idx) { inbox.splice(idx, 1); });
+  save(INBOX_KEY, inbox); save(QUEUE_KEY, queue);
+  renderQueue(); loadInbox();
+  showStatus('Added ' + selected.length + ' video(s) to queue. Save Queue to apply.', 'ok');
+}
+
+function dismissSelected() {
+  var inbox = load(INBOX_KEY);
+  var checks = document.querySelectorAll('.inbox-check:checked');
+  if (!checks.length) { showStatus('No videos selected.', 'err'); return; }
+  var selected = [];
+  checks.forEach(function(cb) { selected.push(parseInt(cb.dataset.idx)); });
+  selected.sort(function(a,b) { return b-a; });
+  selected.forEach(function(idx) { inbox.splice(idx, 1); });
+  save(INBOX_KEY, inbox); loadInbox();
+  showStatus('Dismissed ' + selected.length + ' video(s).', 'ok');
+}
+
+renderQueue();
+renderChannels();
+loadInbox();
+
+// ── Data Usage ──
+var DATA_KEY = 'nightowl-data-settings';
+function loadDataSettings() {
+  try { return JSON.parse(localStorage.getItem(DATA_KEY)) || {}; } catch(e) { return {}; }
+}
+function saveDataSettings() {
+  var settings = { capMB: parseInt(document.getElementById('dataCap').value) || 200000, billingStart: document.getElementById('billingStart').value };
+  localStorage.setItem(DATA_KEY, JSON.stringify(settings));
+  showStatus('Data settings saved.', 'ok');
+  refreshUsage();
+}
+function refreshUsage() {
+  var settings = loadDataSettings();
+  document.getElementById('dataCap').value = settings.capMB || 200000;
+  document.getElementById('billingStart').value = settings.billingStart || '';
+  fetch('/data-usage.json').then(function(r) { return r.json(); }).then(function(data) {
+    var sessions = data.sessions || [];
+    var used = 0;
+    sessions.forEach(function(s) { used += s.mb || 0; });
+    var cap = settings.capMB || 200000;
+    var pct = cap > 0 ? Math.round(used / cap * 100) : 0;
+    document.getElementById('usageDisplay').innerHTML = '<strong>' + used.toFixed(0) + ' MB</strong> used of <strong>' + cap + ' MB</strong> (' + pct + '%) &mdash; ' + Math.max(0, (cap - used).toFixed(0)) + ' MB remaining';
+  }).catch(function() {
+    document.getElementById('usageDisplay').innerHTML = 'No usage data yet.';
+  });
+}
+refreshUsage();
+setInterval(refreshUsage, 60000);
+</script>
+</body></html>
